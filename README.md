@@ -21,6 +21,8 @@ I started from scratch instead of the class project, like the assignment suggest
 - **F** = 2x speed
 - **P** = switch aim mode between PREDICTIVE and DIRECT
 - **Q / E** = turn the camera
+- **Mouse scroll** or **+ / -** = zoom in and out
+- **H** = hide or show the full help (the short "how to place" line always stays on screen)
 - **R** = restart
 
 Killing enemies and clearing waves gives you gold.
@@ -55,13 +57,20 @@ Killing enemies and clearing waves gives you gold.
   | S | Scout | 5 | 4 | 0 | fast |
   | M | Soldier | 3.5 | 8 | 0 | normal |
   | R | Runner | 8 | 3 | 0 | very fast |
-  | T | Tank | 2.2 | 24 | 2 | armor plate on top |
+  | T | Tank | 2.2 | 24 | 2 | slow, armored |
   | H | Healer | 3 | 12 | 0 | heals enemies inside its green circle |
   | X | Splitter | 3 | 14 | 0 | splits into 3 Scouts when it dies |
   | B | BOSS | 1.6 | 160 | 3 | resists Frost |
 
   Enemies get 10% more HP every wave. Each wave is a string of letters, so it's easy to change. (`GameManager.waveList`)
-- **Non-basic assets.** 3D models from the Kenney Tower Defense Kit (being added, see Credits). Any tower or enemy type can use a model by dragging it into the Model slot in the Inspector. If the slot is empty, it uses simple shapes.
+- **Non-basic assets.** 3D models from the Kenney Tower Defense Kit (see Credits), in `Assets/Resources/Kenney`. The code loads each model by file name, so all the models are set in one place in the Inspector:
+  - **Towers** are built from stacked pieces (bottom, middle, top). The code measures each piece, stacks them, and stretches the stack to the tower's exact height, so each tower type still has its own height.
+  - **Weapons** on top of the towers turn to aim: cannon (Cannon), turret (Rapid), ballista (Sniper), crystal (Frost), and catapult (Mortar).
+  - **Ammo** uses the kit's cannonballs, bullets, arrows, and boulders. Arrows and bullets point the way they fly.
+  - **Enemies** are 4 kinds of UFOs, tinted with each enemy type's color so you can tell them apart.
+  - **The map** has Kenney trees, rocks, crystals, and a spawn pad at the start.
+
+  If a model is missing, the game uses simple shapes instead, so it never breaks. (`GameManager.PlaceModel`, `GameManager.BuildModelStack`)
 - **Predictive aiming.** The tower uses the enemy's current position and velocity to guess where it will be when the ball arrives (`Tower.AimAt`):
   1. Work out how long the ball takes to reach the enemy's current spot.
   2. Move the aim point forward: `position + velocity * flightTime`.
@@ -70,7 +79,7 @@ Killing enemies and clearing waves gives you gold.
   Slowed enemies report their slower velocity, so prediction still works on them. You can see the difference by pressing P during a Runner wave. In DIRECT mode, shots land behind them. In PREDICTIVE mode, they hit.
 
 ## How the physics works
-- **Projectiles** are spheres with a Rigidbody and real gravity. The tower only gives them a starting velocity, and the physics engine does the rest. A trail shows the arc.
+- **Projectiles** have a sphere collider, a Rigidbody, and real gravity. The tower only gives them a starting velocity, and the physics engine does the rest. A trail shows the arc.
 - **Launch math** (`Ballistics.Solve`). To hit a target at a set launch speed, the tower solves a quadratic for the flight time, then builds the launch velocity from it. This is based on the class example's `GetLaunchVector3D`, but I changed it to also return the flight time, because predictive aiming needs it. Most towers use the low, fast arc. The Mortar uses the high arc, so its shells go up and come down on the enemies.
 - **Hits** use trigger colliders. A normal ball hurts the enemy it touches. A Mortar shell hurts every enemy within its splash radius, even if it hits the ground. A Frost ball also slows the enemy.
 - **Enemies** use a kinematic Rigidbody moved with `MovePosition`, so they stay exactly on the path but still work with the physics system. Each enemy keeps track of its own velocity so towers can read it.
@@ -88,11 +97,12 @@ Killing enemies and clearing waves gives you gold.
 - 10 named waves with a banner at the start of each one, and a warning when a Boss comes
 - Range circles for the preview tower and the selected tower
 - Health bars over every enemy (green to red, light blue when slowed), with name and armor shown for armored enemies and Bosses
-- Gray armor plates on armored enemies, green heal circles around Healers
+- Green heal circles around Healers, and UFOs tinted by enemy type
 - Projectile trails, hit effects, and a bigger explosion for Mortar splash
-- Trees and rocks on the map
-- 2x speed, camera turning, restart without reloading the scene
-- UI scales to fit any screen size, and clicks on the text boxes don't build towers by accident
+- 2x speed, camera turning and zooming, restart without reloading the scene
+- Sky background and grass around the map, so it doesn't float in empty space
+- The preview tower and its range circle hide when the mouse leaves the map
+- UI scales to fit any screen size, the help box can be shrunk with H, and clicks on the text boxes don't build towers by accident
 
 ## Scripts (`Assets/Scripts`)
 - `GameManager.cs` builds the map, handles input, gold, waves, placement, upgrades, win / lose, and the on-screen text
@@ -102,9 +112,9 @@ Killing enemies and clearing waves gives you gold.
 - `Projectile.cs` the physics cannon ball, splash damage, slow
 - `HitEffect.cs` small pop animation
 
-All the numbers (tower stats, enemy stats, waves, path, gold, tower limit) can be changed in the Inspector on the GameManager object.
+All the numbers (tower stats, enemy stats, models, waves, path, gold, tower limit) can be changed in the Inspector on the GameManager object.
 
 ## Credits
-- 3D models: Tower Defense Kit by Kenney (kenney.nl), CC0 license
+- 3D models: [Tower Defense Kit](https://kenney.nl/assets/tower-defense-kit) by Kenney (kenney.nl), CC0 license
 - Ballistics formula based on Professor Steinberg's class example (Tower-Projectiles)
 EOF

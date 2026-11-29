@@ -19,12 +19,14 @@ public class Tower : MonoBehaviour
 
     Transform head;
     Vector3 headStartScale;
+    bool aimFlat;   // Kenney weapons only turn left/right (they would look broken if they tilted)
     float cooldown;
 
-    public void Setup(TowerType towerType, Transform headPart)
+    public void Setup(TowerType towerType, Transform headPart, bool headIsModel)
     {
         Type = towerType;
         head = headPart;
+        aimFlat = headIsModel;
         headStartScale = head.localScale;
         TotalSpent = towerType.cost;
         cooldown = 0f;
@@ -52,7 +54,9 @@ public class Tower : MonoBehaviour
         if (!AimAt(target, firePoint, out Vector3 launchVelocity)) return; // too far to reach
 
         // turn the head so it points the same way the ball will fly
-        head.rotation = Quaternion.LookRotation(launchVelocity);
+        Vector3 look = launchVelocity;
+        if (aimFlat) look.y = 0f;
+        if (look.sqrMagnitude > 0.001f) head.rotation = Quaternion.LookRotation(look);
 
         // keep shooting at a fixed rate
         if (cooldown <= 0f)

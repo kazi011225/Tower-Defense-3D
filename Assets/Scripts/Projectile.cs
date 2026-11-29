@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// A cannon ball. It uses a real Rigidbody with gravity (3D physics).
+// A cannon ball (or arrow, or boulder). It uses a real Rigidbody with gravity (3D physics).
 // It can also do splash damage (Mortar) or slow enemies down (Frost).
 public class Projectile : MonoBehaviour
 {
@@ -13,20 +13,31 @@ public class Projectile : MonoBehaviour
     float slowTime;
     float lifeLeft = 8f; // remove it after 8 seconds no matter what
     bool done;
+    Rigidbody rb;
+    Transform visual;    // the part we turn so arrows point where they fly
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetList() { All.Clear(); }
 
     public static void Spawn(Vector3 position, Vector3 velocity, float damage, TowerType type)
     {
-        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        go.name = "Projectile";
+        GameObject go = new GameObject("Projectile");
         go.transform.position = position;
-        go.transform.localScale = Vector3.one * (type.splashRadius > 0f ? 0.7f : 0.45f);
-        go.GetComponent<Renderer>().material.color = type.color;
+
+        // the look: a Kenney ammo model, or a simple colored ball
+        GameObject holder = new GameObject("Visual");
+        holder.transform.SetParent(go.transform, false);
+        GameObject model = GameManager.PlaceModel(type.ammoModel, holder.transform, type.ammoSize, float.NaN, type.ammoYaw);
+        if (model == null)
+        {
+            GameObject ball = GameManager.MakeShape(PrimitiveType.Sphere, holder.transform, type.color);
+            ball.transform.localScale = Vector3.one * type.ammoSize;
+        }
 
         // trigger = it doesn't bounce off things, it just tells us when it touches something
-        go.GetComponent<SphereCollider>().isTrigger = true;
+        SphereCollider col = go.AddComponent<SphereCollider>();
+        col.isTrigger = true;
+        col.radius = Mathf.Max(0.22f, type.ammoSize * 0.5f);
 
         Rigidbody rb = go.AddComponent<Rigidbody>();
         rb.useGravity = true;
@@ -51,13 +62,25 @@ public class Projectile : MonoBehaviour
         p.splashRadius = type.splashRadius;
         p.slowAmount = type.slowAmount;
         p.slowTime = type.slowTime;
+        p.rb = rb;
+        p.visual = holder.transform;
+        p.PointAlongVelocity();
         All.Add(p);
     }
 
     void Update()
     {
+        PointAlongVelocity();
         lifeLeft -= Time.deltaTime;
         if (lifeLeft <= 0f || transform.position.y < -5f) Destroy(gameObject);
+    }
+
+    // arrows and bullets face the way they are flying
+    void PointAlongVelocity()
+    {
+        if (visual == null || rb == null) return;
+        Vector3 v = rb.linearVelocity;
+        if (v.sqrMagnitude > 0.01f) visual.rotation = Quaternion.LookRotation(v);
     }
 
     void OnTriggerEnter(Collider other)

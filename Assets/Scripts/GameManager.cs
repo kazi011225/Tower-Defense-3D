@@ -22,8 +22,14 @@ public class TowerType
     public float slowAmount = 0f;        // 0.5 = enemy moves at half speed
     public float slowTime = 0f;          // how long the slow lasts (seconds)
     public Color color = Color.blue;
-    public GameObject model;             // OPTIONAL: drag a 3D model here (empty = simple cylinder)
-    public float modelScale = 1f;        // make the model bigger or smaller
+
+    // 3D models from Assets/Resources/Kenney (leave empty to use simple shapes)
+    public string[] bodyPieces;          // tower pieces stacked from bottom to top
+    public string headModel = "";        // the weapon on top that turns to aim
+    public float headModelYaw = 0f;      // turn the weapon if it points the wrong way (try 180)
+    public string ammoModel = "";        // what the tower shoots
+    public float ammoSize = 0.45f;
+    public float ammoYaw = 0f;           // turn the ammo if arrows fly sideways (try 90 or 180)
 }
 
 // ---------- Enemy settings ----------
@@ -45,8 +51,7 @@ public class EnemyType
     public float size = 1f;
     public bool boxShape = false;        // true = cube, false = capsule
     public Color color = Color.red;
-    public GameObject model;             // OPTIONAL: drag a 3D model here
-    public float modelScale = 1f;
+    public string model = "";            // 3D model from Assets/Resources/Kenney (empty = simple shape)
 }
 
 // This script runs the whole game.
@@ -56,27 +61,37 @@ public class GameManager : MonoBehaviour
     public static GameManager Instance { get; private set; }
 
     [Header("Towers")]
-    public TowerType[] towerSettings =
+    public TowerType[] towerList =
     {
-        new TowerType { name = "Cannon", info = "all-rounder",              cost = 50,  height = 2.5f, fireCooldown = 1.0f,  projectileSpeed = 16f, damage = 3, range = 13f, color = new Color(0.25f, 0.5f, 1f) },
-        new TowerType { name = "Rapid",  info = "fast, weak vs armor",      cost = 40,  height = 1.5f, fireCooldown = 0.25f, projectileSpeed = 13f, damage = 1, range = 9f,  color = new Color(1f, 0.8f, 0.2f) },
-        new TowerType { name = "Sniper", info = "huge range, beats armor",  cost = 90,  height = 6f,   fireCooldown = 2.2f,  projectileSpeed = 32f, damage = 8, range = 24f, color = new Color(0.7f, 0.3f, 1f) },
-        new TowerType { name = "Frost",  info = "slows enemies 50%",        cost = 60,  height = 2f,   fireCooldown = 0.8f,  projectileSpeed = 15f, damage = 1, range = 11f, slowAmount = 0.5f, slowTime = 2.5f, color = new Color(0.4f, 0.95f, 1f) },
-        new TowerType { name = "Mortar", info = "high lob, splash damage",  cost = 110, height = 3f,   fireCooldown = 3.0f,  projectileSpeed = 18f, damage = 5, range = 20f, highArc = true, splashRadius = 3.5f, color = new Color(1f, 0.45f, 0.2f) },
+        new TowerType { name = "Cannon", info = "all-rounder",              cost = 50,  height = 2.5f, fireCooldown = 1.0f,  projectileSpeed = 16f, damage = 3, range = 13f, color = new Color(0.25f, 0.5f, 1f),
+                        bodyPieces = new[] { "tower-round-bottom-a", "tower-round-middle-a", "tower-round-top-a" },
+                        headModel = "weapon-cannon", ammoModel = "weapon-ammo-cannonball", ammoSize = 0.5f },
+        new TowerType { name = "Rapid",  info = "fast, weak vs armor",      cost = 40,  height = 1.5f, fireCooldown = 0.25f, projectileSpeed = 13f, damage = 1, range = 9f,  color = new Color(1f, 0.8f, 0.2f),
+                        bodyPieces = new[] { "tower-square-bottom-a", "tower-square-top-a" },
+                        headModel = "weapon-turret", ammoModel = "weapon-ammo-bullet", ammoSize = 0.35f },
+        new TowerType { name = "Sniper", info = "huge range, beats armor",  cost = 90,  height = 6f,   fireCooldown = 2.2f,  projectileSpeed = 32f, damage = 8, range = 24f, color = new Color(0.7f, 0.3f, 1f),
+                        bodyPieces = new[] { "tower-round-bottom-b", "tower-round-middle-b", "tower-round-middle-b", "tower-round-middle-c", "tower-round-top-b" },
+                        headModel = "weapon-ballista", ammoModel = "weapon-ammo-arrow", ammoSize = 0.9f },
+        new TowerType { name = "Frost",  info = "slows enemies 50%",        cost = 60,  height = 2f,   fireCooldown = 0.8f,  projectileSpeed = 15f, damage = 1, range = 11f, slowAmount = 0.5f, slowTime = 2.5f, color = new Color(0.4f, 0.95f, 1f),
+                        bodyPieces = new[] { "tower-round-bottom-c", "tower-round-crystals" },
+                        headModel = "detail-crystal", ammoModel = "", ammoSize = 0.45f },
+        new TowerType { name = "Mortar", info = "high lob, splash damage",  cost = 110, height = 3f,   fireCooldown = 3.0f,  projectileSpeed = 18f, damage = 5, range = 20f, highArc = true, splashRadius = 3.5f, color = new Color(1f, 0.45f, 0.2f),
+                        bodyPieces = new[] { "tower-square-bottom-b", "tower-square-middle-b", "tower-square-top-b" },
+                        headModel = "weapon-catapult", ammoModel = "weapon-ammo-boulder", ammoSize = 0.75f },
     };
     public int startingGold = 150;
     public int maxTowers = 10;            // the most towers you can have at once
 
     [Header("Enemies")]
-    public EnemyType[] enemySettings =
+    public EnemyType[] enemyList =
     {
-        new EnemyType { name = "Scout",    waveLetter = "S", info = "fast",                       speed = 5f,   hp = 4,   reward = 4,  size = 0.7f, color = new Color(1f, 0.9f, 0.1f) },
-        new EnemyType { name = "Soldier",  waveLetter = "M", info = "normal",                     speed = 3.5f, hp = 8,   reward = 5,  size = 1.0f, color = new Color(0.9f, 0.2f, 0.2f) },
-        new EnemyType { name = "Runner",   waveLetter = "R", info = "VERY fast",                  speed = 8f,   hp = 3,   reward = 5,  size = 0.6f, color = new Color(1f, 0.5f, 0.1f) },
-        new EnemyType { name = "Tank",     waveLetter = "T", info = "slow, armor 2",              speed = 2.2f, hp = 24,  armor = 2f, reward = 12, size = 1.6f, boxShape = true, color = new Color(0.35f, 0.35f, 0.4f) },
-        new EnemyType { name = "Healer",   waveLetter = "H", info = "heals enemies near it",      speed = 3f,   hp = 12,  reward = 12, healPerSecond = 3f, healRadius = 4.5f, size = 1.0f, color = new Color(0.2f, 0.9f, 0.4f) },
-        new EnemyType { name = "Splitter", waveLetter = "X", info = "splits into 3 Scouts",       speed = 3f,   hp = 14,  reward = 8,  splitInto = "S", splitCount = 3, size = 1.3f, boxShape = true, color = new Color(0.85f, 0.3f, 0.9f) },
-        new EnemyType { name = "BOSS",     waveLetter = "B", info = "armor 3, resists Frost",     speed = 1.6f, hp = 160, armor = 3f, reward = 80, slowResist = 0.6f, size = 2.6f, boxShape = true, color = new Color(0.5f, 0.05f, 0.1f) },
+        new EnemyType { name = "Scout",    waveLetter = "S", info = "fast",                   speed = 5f,   hp = 4,   reward = 4,  size = 0.7f, color = new Color(1f, 0.9f, 0.1f),   model = "enemy-ufo-a" },
+        new EnemyType { name = "Soldier",  waveLetter = "M", info = "normal",                 speed = 3.5f, hp = 8,   reward = 5,  size = 1.0f, color = new Color(0.9f, 0.2f, 0.2f),   model = "enemy-ufo-b" },
+        new EnemyType { name = "Runner",   waveLetter = "R", info = "VERY fast",              speed = 8f,   hp = 3,   reward = 5,  size = 0.6f, color = new Color(1f, 0.5f, 0.1f),   model = "enemy-ufo-c" },
+        new EnemyType { name = "Tank",     waveLetter = "T", info = "slow, armor 2",          speed = 2.2f, hp = 24,  armor = 2f, reward = 12, size = 1.6f, boxShape = true, color = new Color(0.45f, 0.45f, 0.55f), model = "enemy-ufo-d" },
+        new EnemyType { name = "Healer",   waveLetter = "H", info = "heals enemies near it",  speed = 3f,   hp = 12,  reward = 12, healPerSecond = 3f, healRadius = 4.5f, size = 1.0f, color = new Color(0.2f, 0.9f, 0.4f), model = "enemy-ufo-b" },
+        new EnemyType { name = "Splitter", waveLetter = "X", info = "splits into 3 Scouts",   speed = 3f,   hp = 14,  reward = 8,  splitInto = "S", splitCount = 3, size = 1.3f, boxShape = true, color = new Color(0.85f, 0.3f, 0.9f), model = "enemy-ufo-a-weapon" },
+        new EnemyType { name = "BOSS",     waveLetter = "B", info = "armor 3, resists Frost", speed = 1.6f, hp = 160, armor = 3f, reward = 80, slowResist = 0.6f, size = 2.6f, boxShape = true, color = new Color(0.6f, 0.1f, 0.15f), model = "enemy-ufo-d-weapon" },
     };
 
     // Each string is one wave. Each letter is one enemy.
@@ -135,6 +150,9 @@ public class GameManager : MonoBehaviour
     string bannerText;
     float bannerTimer;
     float gameSpeed = 1f;
+    bool showHelp = true;      // H hides / shows the big help text
+    float camYaw = 0f;         // camera turn around the map (Q / E)
+    float camDistance = 40f;   // camera zoom (mouse scroll)
 
     Camera cam;
     GameObject ghost;
@@ -181,13 +199,25 @@ public class GameManager : MonoBehaviour
             if (kb.uKey.wasPressedThisFrame) UpgradeSelected();
             if (kb.xKey.wasPressedThisFrame) SellSelected();
             if (kb.escapeKey.wasPressedThisFrame) SelectTower(null);
+            if (kb.hKey.wasPressedThisFrame) showHelp = !showHelp;
 
             // Q and E turn the camera around the map (like the prof's project)
-            float turn = 0f;
-            if (kb.qKey.isPressed) turn += 1f;
-            if (kb.eKey.isPressed) turn -= 1f;
-            if (turn != 0f) cam.transform.RotateAround(Vector3.zero, Vector3.up, turn * 60f * Time.unscaledDeltaTime);
+            if (kb.qKey.isPressed) camYaw -= 60f * Time.unscaledDeltaTime;
+            if (kb.eKey.isPressed) camYaw += 60f * Time.unscaledDeltaTime;
+
+            // + and - keys zoom too (for people without a scroll wheel)
+            if (kb.equalsKey.isPressed) camDistance -= 25f * Time.unscaledDeltaTime;
+            if (kb.minusKey.isPressed) camDistance += 25f * Time.unscaledDeltaTime;
         }
+
+        // mouse wheel / trackpad scroll = zoom in and out
+        if (Mouse.current != null)
+        {
+            // different Macs / mice send very different numbers, so we cap it
+            float scroll = Mathf.Clamp(Mouse.current.scroll.ReadValue().y, -3f, 3f);
+            camDistance -= scroll * 1.2f;
+        }
+        UpdateCamera();
 
         if (bannerTimer > 0f) bannerTimer -= Time.unscaledDeltaTime;
 
@@ -216,7 +246,7 @@ public class GameManager : MonoBehaviour
 
     void SelectBuildType(int index)
     {
-        if (index < 0 || index >= towerSettings.Length) return;
+        if (index < 0 || index >= towerList.Length) return;
         buildType = index;
         SelectTower(null);
         MakeGhost();
@@ -285,6 +315,13 @@ public class GameManager : MonoBehaviour
         }
         Vector3 spot = ray.GetPoint(dist);
         spot.y = 0f;
+
+        // mouse is off the grass: hide the preview (and its range circle)
+        if (Mathf.Abs(spot.x) > mapSize.x / 2f || Mathf.Abs(spot.z) > mapSize.y / 2f)
+        {
+            ghost.SetActive(false);
+            return;
+        }
         bool clicked = mouse.leftButton.wasPressedThisFrame;
 
         if (mouse.rightButton.wasPressedThisFrame) SelectTower(null);
@@ -340,7 +377,7 @@ public class GameManager : MonoBehaviour
     string CheckSpot(Vector3 p)
     {
         if (towers.Count >= maxTowers) return "tower limit reached (" + maxTowers + ")";
-        if (gold < towerSettings[buildType].cost) return "not enough gold";
+        if (gold < towerList[buildType].cost) return "not enough gold";
         if (Mathf.Abs(p.x) > mapSize.x / 2f - 1f || Mathf.Abs(p.z) > mapSize.y / 2f - 1f) return "outside the map";
 
         for (int i = 0; i < pathPoints.Length - 1; i++)
@@ -360,13 +397,13 @@ public class GameManager : MonoBehaviour
 
     void PlaceTower(Vector3 spot)
     {
-        TowerType type = towerSettings[buildType];
-        GameObject go = BuildTowerVisual(type, out Transform head);
+        TowerType type = towerList[buildType];
+        GameObject go = BuildTowerVisual(type, out Transform head, out bool headIsModel);
         go.name = type.name + " Tower";
         go.transform.position = spot;
 
         Tower tower = go.AddComponent<Tower>();
-        tower.Setup(type, head);
+        tower.Setup(type, head, headIsModel);
 
         towers.Add(tower);
         gold -= type.cost;
@@ -375,18 +412,13 @@ public class GameManager : MonoBehaviour
 
     // Makes the tower body + the turning head on top.
     // Used for the real tower AND the "ghost" preview.
-    GameObject BuildTowerVisual(TowerType t, out Transform head)
+    // headIsModel = true if the head is a Kenney weapon (it only turns left/right, it doesn't tilt)
+    GameObject BuildTowerVisual(TowerType t, out Transform head, out bool headIsModel)
     {
-        GameObject root = new GameObject(t.name);
+        GameObject root = new GameObject(t.name); // made at (0,0,0), we move it after
 
-        if (t.model != null)
-        {
-            GameObject m = Instantiate(t.model, root.transform);
-            m.transform.localPosition = Vector3.zero;
-            m.transform.localScale = Vector3.one * t.modelScale;
-            RemoveColliders(m);
-        }
-        else
+        // ---- body: stack the Kenney pieces, or use a simple cylinder ----
+        if (!BuildModelStack(t, root.transform))
         {
             // Unity's cylinder is 2 units tall, so we use height / 2
             GameObject body = MakeShape(PrimitiveType.Cylinder, root.transform, t.color);
@@ -399,21 +431,72 @@ public class GameManager : MonoBehaviour
             foot.transform.localPosition = new Vector3(0f, 0.15f, 0f);
         }
 
-        // the head is the part that turns to aim
-        GameObject h = MakeShape(t.splashRadius > 0f ? PrimitiveType.Sphere : PrimitiveType.Cube, root.transform, Darker(t.color));
-        h.name = "Head";
+        // ---- head: the part that turns to aim ----
+        // "Head" is an empty holder sitting on top of the tower. The weapon goes inside it.
+        GameObject h = new GameObject("Head");
+        h.transform.SetParent(root.transform, false);
         h.transform.localPosition = new Vector3(0f, t.height + 0.4f, 0f);
-        h.transform.localScale = t.splashRadius > 0f ? new Vector3(1.1f, 1.1f, 1.1f) : new Vector3(0.6f, 0.6f, 1.4f);
         head = h.transform;
 
+        GameObject weapon = PlaceModel(t.headModel, head, 1.4f, -0.4f, t.headModelYaw);
+        headIsModel = weapon != null;
+        if (weapon == null)
+        {
+            GameObject cube = MakeShape(t.splashRadius > 0f ? PrimitiveType.Sphere : PrimitiveType.Cube, head, Darker(t.color));
+            cube.transform.localScale = t.splashRadius > 0f ? new Vector3(1.1f, 1.1f, 1.1f) : new Vector3(0.6f, 0.6f, 1.4f);
+        }
+
         return root;
+    }
+
+    // Stacks the tower pieces (bottom, middle, top) on top of each other,
+    // then stretches the stack so it is exactly t.height tall.
+    // Returns false if there are no pieces or one is missing (then we use simple shapes).
+    bool BuildModelStack(TowerType t, Transform root)
+    {
+        if (t.bodyPieces == null || t.bodyPieces.Length == 0) return false;
+
+        GameObject body = new GameObject("Body");
+        body.transform.SetParent(root, false);
+
+        float y = 0f;     // how tall the stack is so far
+        float wide = 0f;  // widest piece
+        foreach (string piece in t.bodyPieces)
+        {
+            GameObject prefab = LoadModel(piece);
+            if (prefab == null)
+            {
+                Destroy(body);
+                return false;
+            }
+            GameObject m = Instantiate(prefab, body.transform, false);
+            RemoveColliders(m);
+            m.transform.localPosition = Vector3.zero;
+
+            // measure the piece, then put its bottom on top of the last piece
+            Bounds b = GetBounds(m);
+            m.transform.localPosition = new Vector3(-b.center.x, y - b.min.y, -b.center.z);
+            y += b.size.y;
+            wide = Mathf.Max(wide, b.size.x, b.size.z);
+        }
+
+        if (y <= 0f || wide <= 0f)
+        {
+            Destroy(body);
+            return false;
+        }
+
+        // make it about 1.8 wide and exactly t.height tall
+        float k = 1.8f / wide;
+        body.transform.localScale = new Vector3(k, t.height / y, k);
+        return true;
     }
 
     void MakeGhost()
     {
         if (ghost != null) Destroy(ghost);
-        TowerType t = towerSettings[buildType];
-        ghost = BuildTowerVisual(t, out _);
+        TowerType t = towerList[buildType];
+        ghost = BuildTowerVisual(t, out _, out _);
         ghost.name = "Ghost (preview)";
         MakeRing(ghost.transform, Color.white, t.range, 0.08f); // shows how far it can shoot
         ghostRenderers = ghost.GetComponentsInChildren<Renderer>();
@@ -472,7 +555,7 @@ public class GameManager : MonoBehaviour
 
     EnemyType FindEnemyType(char letter)
     {
-        foreach (EnemyType t in enemySettings)
+        foreach (EnemyType t in enemyList)
         {
             if (!string.IsNullOrEmpty(t.waveLetter) && char.ToUpper(t.waveLetter[0]) == char.ToUpper(letter)) return t;
         }
@@ -493,12 +576,13 @@ public class GameManager : MonoBehaviour
         GameObject go = new GameObject(t.name);
         go.transform.position = new Vector3(groundPoint.x, halfHeight, groundPoint.z);
 
-        if (t.model != null)
+        // Kenney UFO model, floating in the middle. We tint it with the enemy's color
+        // so you can tell the types apart (the same UFO can be used for 2 types).
+        GameObject m = PlaceModel(t.model, go.transform, t.size * 1.5f, float.NaN, 0f);
+        if (m != null)
         {
-            GameObject m = Instantiate(t.model, go.transform);
-            m.transform.localPosition = new Vector3(0f, -halfHeight, 0f);
-            m.transform.localScale = Vector3.one * t.modelScale;
-            RemoveColliders(m);
+            Color tint = Color.Lerp(Color.white, t.color, 0.6f);
+            foreach (Renderer r in m.GetComponentsInChildren<Renderer>()) r.material.color = tint;
         }
         else
         {
@@ -630,13 +714,35 @@ public class GameManager : MonoBehaviour
             camObj.tag = "MainCamera";
             cam = camObj.AddComponent<Camera>();
         }
-        cam.transform.position = new Vector3(0f, 38f, -32f);
-        cam.transform.LookAt(new Vector3(0f, 0f, 1f));
+
+        // light blue sky instead of the gray background
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.55f, 0.78f, 0.95f);
+        cam.farClipPlane = 500f;
+        UpdateCamera();
+    }
+
+    // The camera looks down at the middle of the map from an angle.
+    // camYaw turns it around the map, camDistance zooms in and out.
+    void UpdateCamera()
+    {
+        if (cam == null) return;
+        camDistance = Mathf.Clamp(camDistance, 15f, 65f);
+        Vector3 target = new Vector3(0f, 0f, 1f);
+        Quaternion angle = Quaternion.Euler(52f, camYaw, 0f); // 52 = how much it looks down
+        cam.transform.position = target + angle * new Vector3(0f, 0f, -camDistance);
+        cam.transform.LookAt(target);
     }
 
     void BuildMap()
     {
         GameObject map = new GameObject("Map");
+
+        // big darker grass all around, so the map doesn't float in the air (just for looks, no collider)
+        GameObject outer = MakeShape(PrimitiveType.Cube, map.transform, new Color(0.24f, 0.45f, 0.22f));
+        outer.name = "Outer Grass";
+        outer.transform.localScale = new Vector3(400f, 0.2f, 400f);
+        outer.transform.position = new Vector3(0f, -0.35f, 0f);
 
         // the ground. Projectiles look for the name "Ground", so don't rename it
         GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -664,6 +770,12 @@ public class GameManager : MonoBehaviour
         start.transform.position = pathPoints[0] + Vector3.up * 0.05f;
         start.transform.localScale = new Vector3(3f, 0.05f, 3f);
 
+        // Kenney spawn pad on top of the start, where the UFOs come out
+        GameObject spawnHolder = new GameObject("Spawn Pad");
+        spawnHolder.transform.SetParent(map.transform, false);
+        spawnHolder.transform.position = pathPoints[0];
+        PlaceModel("spawn-round", spawnHolder.transform, 2.6f, 0.05f, 0f);
+
         GameObject end = MakeShape(PrimitiveType.Cylinder, map.transform, Color.red);
         end.transform.position = pathPoints[pathPoints.Length - 1] + Vector3.up * 0.05f;
         end.transform.localScale = new Vector3(3f, 0.05f, 3f);
@@ -680,6 +792,18 @@ public class GameManager : MonoBehaviour
                 if (DistanceToSegmentXZ(p, pathPoints[k], pathPoints[k + 1]) < 3.5f) nearRoad = true;
             if (nearRoad) continue;
 
+            // try a Kenney tree / rock / crystal first
+            string[] decoModels = { "detail-tree", "detail-tree-large", "detail-tree", "detail-rocks", "detail-rocks-large", "detail-crystal" };
+            string pick = decoModels[Random.Range(0, decoModels.Length)];
+            float decoSize = Random.Range(1.4f, 2.4f);
+            float decoYaw = Random.Range(0f, 360f);
+            GameObject holder = new GameObject("Deco");
+            holder.transform.SetParent(map.transform, false);
+            holder.transform.position = p;
+            if (PlaceModel(pick, holder.transform, decoSize, 0f, decoYaw) != null) continue;
+            Destroy(holder);
+
+            // no model? use simple shapes instead
             if (Random.value < 0.5f)
             {
                 // tree: brown stick + green ball
@@ -724,7 +848,7 @@ public class GameManager : MonoBehaviour
         DrawHealthBars(s);
 
         // ---- left box: how to play ----
-        DrawPanel(new Rect(10f, 10f, 430f, 0f), BuildHelpText());
+        DrawPanel(new Rect(10f, 10f, showHelp ? 430f : 330f, 0f), BuildHelpText());
 
         // ---- right box: gold, wave, timer ----
         DrawPanel(new Rect(screenW - 330f, 10f, 320f, 0f), BuildStatusText());
@@ -809,22 +933,36 @@ public class GameManager : MonoBehaviour
     string BuildHelpText()
     {
         StringBuilder sb = new StringBuilder();
+
+        // small version (press H): the "how to place" steps always stay on screen
+        if (!showHelp)
+        {
+            TowerType bt = towerList[buildType];
+            sb.AppendLine("<b>HOW TO PLACE:</b> press <b>1</b>-<b>" + towerList.Length + "</b>, then <b>left-click</b> a <color=#7CFC00>green</color> spot");
+            sb.AppendLine("Building: <color=#FFD700><b>" + bt.name + "</b> $" + bt.cost + "</color>");
+            sb.Append("<b>H</b> = show full help");
+            if (placeProblem != null && !IsGameOver && hoveredTower == null && selectedTower == null)
+                sb.Append("\n<color=#FF5050>Can't build here: " + placeProblem + "</color>");
+            return sb.ToString();
+        }
+
         sb.AppendLine("<b><size=20>TOWER DEFENSE</size></b>");
         sb.AppendLine("<b>HOW TO PLACE A TOWER</b>");
-        sb.AppendLine("1. Press <b>1</b> to <b>" + towerSettings.Length + "</b> to pick a tower");
+        sb.AppendLine("1. Press <b>1</b> to <b>" + towerList.Length + "</b> to pick a tower");
         sb.AppendLine("2. Move the mouse onto the grass: <color=#7CFC00>green</color> = OK, <color=#FF5050>red</color> = can't build. The circle shows its range");
         sb.AppendLine("3. <b>Left-click</b> to build (costs gold)");
         sb.AppendLine("<b>Click a tower</b> you built: <b>U</b> = upgrade, <b>X</b> = sell");
         sb.AppendLine();
 
-        for (int i = 0; i < towerSettings.Length; i++)
+        for (int i = 0; i < towerList.Length; i++)
         {
-            TowerType t = towerSettings[i];
+            TowerType t = towerList[i];
             string line = "[" + (i + 1) + "] <b>" + t.name + "</b> $" + t.cost + ": " + t.info +
                           "\n      every " + t.fireCooldown.ToString("0.0#") + "s, speed " + t.projectileSpeed + ", height " + t.height + ", dmg " + t.damage;
             if (i == buildType && selectedTower == null) sb.AppendLine("<color=#FFD700>> " + line + "</color>");
             else sb.AppendLine("  " + line);
         }
+        sb.Append("\n<b>H</b> = hide this help");
 
         if (placeProblem != null && !IsGameOver && hoveredTower == null && selectedTower == null)
             sb.Append("\n<color=#FF5050>Can't build here: " + placeProblem + "</color>");
@@ -839,15 +977,19 @@ public class GameManager : MonoBehaviour
         sb.AppendLine("Wave: <b>" + Mathf.Max(0, currentWave + 1) + " / " + waveList.Length + "</b>    Kills: <b>" + kills + "</b>");
         sb.AppendLine("<color=#FF8080>If ONE enemy gets through, you lose!</color>");
         sb.AppendLine();
-        sb.AppendLine("<b>ENEMIES</b>");
-        foreach (EnemyType t in enemySettings)
+        if (showHelp)
         {
-            string hex = ColorUtility.ToHtmlStringRGB(t.color);
-            sb.AppendLine("<color=#" + hex + ">■</color> " + t.name + ": " + t.info);
+            sb.AppendLine("<b>ENEMIES</b>");
+            foreach (EnemyType t in enemyList)
+            {
+                string hex = ColorUtility.ToHtmlStringRGB(t.color);
+                sb.AppendLine("<color=#" + hex + ">■</color> " + t.name + ": " + t.info);
+            }
+            sb.AppendLine();
         }
-        sb.AppendLine();
         sb.AppendLine("Aim: <b>" + (usePrediction ? "PREDICTIVE" : "DIRECT") + "</b> (P)   Speed: <b>" + gameSpeed + "x</b> (F)");
-        sb.Append("SPACE = next wave   Q/E = camera   R = restart");
+        sb.AppendLine("SPACE = next wave   R = restart");
+        sb.Append("Q/E = turn camera   Scroll or +/- = zoom");
         return sb.ToString();
     }
 
@@ -924,6 +1066,61 @@ public class GameManager : MonoBehaviour
             float a = i * Mathf.PI * 2f / points;
             lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
         }
+    }
+
+    // ---------- 3D model helpers ----------
+    // All models live in Assets/Resources/Kenney, so we can load them by file name (no .fbx).
+    const string ModelFolder = "Kenney/";
+    static readonly HashSet<string> missingModels = new HashSet<string>();
+
+    public static GameObject LoadModel(string fileName)
+    {
+        if (string.IsNullOrEmpty(fileName)) return null;
+        GameObject prefab = Resources.Load<GameObject>(ModelFolder + fileName);
+        if (prefab == null && missingModels.Add(fileName))
+            Debug.LogWarning("Can't find model 'Assets/Resources/" + ModelFolder + fileName + "'. Using a simple shape instead.");
+        return prefab;
+    }
+
+    // Puts a copy of a Kenney model inside "parent" and sizes it for us:
+    //   width   = how wide the model should be (its widest side)
+    //   bottomY = the height its bottom should sit at. Use float.NaN to center it instead.
+    //   yaw     = turn it left/right (degrees)
+    // Note: this works when the parent is not rotated or scaled yet (that's how we use it).
+    // Returns null if the model is missing.
+    public static GameObject PlaceModel(string fileName, Transform parent, float width, float bottomY, float yaw)
+    {
+        GameObject prefab = LoadModel(fileName);
+        if (prefab == null) return null;
+
+        GameObject m = Instantiate(prefab, parent, false);
+        RemoveColliders(m);
+        m.transform.localPosition = Vector3.zero;
+        m.transform.localRotation = Quaternion.Euler(0f, yaw, 0f) * m.transform.localRotation;
+
+        // measure it at its normal size
+        Bounds b = GetBounds(m);
+        Vector3 center = b.center - parent.position;
+        float minY = b.min.y - parent.position.y;
+        float wide = Mathf.Max(b.size.x, b.size.z);
+        if (wide <= 0.0001f) wide = 1f;
+
+        // scale it, then move it so it's centered (and standing on bottomY)
+        float k = width / wide;
+        m.transform.localScale = m.transform.localScale * k;
+        float y = float.IsNaN(bottomY) ? -center.y * k : bottomY - minY * k;
+        m.transform.localPosition = new Vector3(-center.x * k, y, -center.z * k);
+        return m;
+    }
+
+    // a box around every visible part of an object (in world space)
+    static Bounds GetBounds(GameObject go)
+    {
+        Renderer[] rs = go.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.zero);
+        Bounds b = rs[0].bounds;
+        for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+        return b;
     }
 
     static void RemoveColliders(GameObject go)
