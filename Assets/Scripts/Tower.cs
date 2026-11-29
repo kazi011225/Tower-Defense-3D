@@ -1,22 +1,47 @@
 using UnityEngine;
 
 // A tower finds an enemy in range, turns its head to aim, and shoots at a set rate.
+// Towers can be upgraded 2 times (level 1 -> 3).
 public class Tower : MonoBehaviour
 {
-    TowerType type;
+    public const int MaxLevel = 3;
+
+    public TowerType Type { get; private set; }
+    public int Level { get; private set; } = 1;
+    public int TotalSpent { get; private set; }
+
+    // stats get better with each level
+    public float Damage => Type.damage * (1f + 0.5f * (Level - 1));
+    public float Cooldown => Type.fireCooldown * Mathf.Pow(0.85f, Level - 1);
+    public float Range => Type.range * (1f + 0.1f * (Level - 1));
+    public int UpgradeCost => Mathf.RoundToInt(Type.cost * 0.75f * Level);
+    public int SellValue => TotalSpent / 2;
+
     Transform head;
+    Vector3 headStartScale;
     float cooldown;
 
     public void Setup(TowerType towerType, Transform headPart)
     {
-        type = towerType;
+        Type = towerType;
         head = headPart;
+        headStartScale = head.localScale;
+        TotalSpent = towerType.cost;
         cooldown = 0f;
+    }
+
+    public void Upgrade()
+    {
+        if (Level >= MaxLevel) return;
+        TotalSpent += UpgradeCost; // pay before level goes up
+        Level++;
+        head.localScale = headStartScale * (1f + 0.25f * (Level - 1)); // bigger head = stronger tower
+        HitEffect.Spawn(head.position, new Color(1f, 0.85f, 0.2f), 2.5f);
     }
 
     void Update()
     {
-        if (type == null || GameManager.Instance == null || GameManager.Instance.IsGameOver) return;
+        if (Type == null || GameManager.Instance == null || GameManager.Instance.IsGameOver) return;
 
         cooldown = Mathf.Max(0f, cooldown - Time.deltaTime);
 
@@ -32,26 +57,32 @@ public class Tower : MonoBehaviour
         // keep shooting at a fixed rate
         if (cooldown <= 0f)
         {
-            Projectile.Spawn(firePoint, launchVelocity, type.damage, type.color);
-            cooldown = type.fireCooldown;
+            Projectile.Spawn(firePoint, launchVelocity, Damage, Type);
+            cooldown = Cooldown;
         }
     }
 
-    // pick the enemy in range that is FURTHEST along the path (the most dangerous one)
+    // Pick the enemy in range that is FURTHEST along the path (the most dangerous one).
+    // Frost towers try to pick an enemy that is NOT slowed yet, so they spread the slow around.
     Enemy PickTarget()
     {
+        bool isFrost = Type.slowAmount > 0f;
         Enemy best = null;
-        float bestProgress = -1f;
+        float bestScore = float.MinValue;
+
         foreach (Enemy e in Enemy.All)
         {
             if (e == null || e.IsDead) continue;
             Vector3 d = e.Position - transform.position;
             d.y = 0f;
-            if (d.magnitude > type.range) continue;
-            if (e.DistanceTraveled > bestProgress)
+            if (d.magnitude > Range) continue;
+
+            float score = e.DistanceTraveled;
+            if (isFrost && e.IsSlowed) score -= 10000f; // only pick slowed ones if nothing else
+            if (score > bestScore)
             {
                 best = e;
-                bestProgress = e.DistanceTraveled;
+                bestScore = score;
             }
         }
         return best;
@@ -67,7 +98,7 @@ public class Tower : MonoBehaviour
         float g = -Physics.gravity.y;
         Vector3 aimPoint = target.Position;
 
-        if (!Ballistics.Solve(aimPoint - firePoint, type.projectileSpeed, g, out launch, out float flightTime))
+        if (!Ballistics.Solve(aimPoint - firePoint, Type.projectileSpeed, g, Type.highArc, out launch, out float flightTime))
             return false;
 
         if (!GameManager.Instance.usePrediction) return true;
@@ -75,7 +106,7 @@ public class Tower : MonoBehaviour
         for (int i = 0; i < 4; i++)
         {
             aimPoint = target.Position + target.Velocity * flightTime;
-            if (!Ballistics.Solve(aimPoint - firePoint, type.projectileSpeed, g, out launch, out flightTime))
+            if (!Ballistics.Solve(aimPoint - firePoint, Type.projectileSpeed, g, Type.highArc, out launch, out flightTime))
                 return false;
         }
         return true;

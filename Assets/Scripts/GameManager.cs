@@ -10,11 +10,17 @@ using UnityEngine.InputSystem;
 public class TowerType
 {
     public string name = "Tower";
+    public string info = "";             // short text for the help box
+    public int cost = 50;                // gold to build
     public float height = 2f;            // how tall the tower is
     public float fireCooldown = 1f;      // seconds between shots (small number = shoots faster)
     public float projectileSpeed = 15f;  // how fast the ball leaves the tower
-    public int damage = 1;               // how much HP one hit takes away
+    public int damage = 1;               // damage per hit (armor takes some away)
     public float range = 12f;            // how far the tower can see enemies
+    public bool highArc = false;         // true = lob the ball high (Mortar)
+    public float splashRadius = 0f;      // more than 0 = hurts everything near the hit
+    public float slowAmount = 0f;        // 0.5 = enemy moves at half speed
+    public float slowTime = 0f;          // how long the slow lasts (seconds)
     public Color color = Color.blue;
     public GameObject model;             // OPTIONAL: drag a 3D model here (empty = simple cylinder)
     public float modelScale = 1f;        // make the model bigger or smaller
@@ -26,8 +32,16 @@ public class EnemyType
 {
     public string name = "Enemy";
     public string waveLetter = "M";      // letter we use in the waves list
+    public string info = "";             // short text for the help box
     public float speed = 3f;             // units per second
     public int hp = 5;
+    public float armor = 0f;             // blocks this much damage from every hit
+    public int reward = 5;               // gold you get for killing it
+    public float slowResist = 0f;        // 0 = Frost works fully, 1 = Frost does nothing
+    public float healPerSecond = 0f;     // more than 0 = heals enemies around it
+    public float healRadius = 0f;
+    public string splitInto = "";        // letter of the enemy it splits into when it dies
+    public int splitCount = 0;
     public float size = 1f;
     public bool boxShape = false;        // true = cube, false = capsule
     public Color color = Color.red;
@@ -42,26 +56,52 @@ public class GameManager : MonoBehaviour
     public static GameManager Instance { get; private set; }
 
     [Header("Towers")]
-    public TowerType[] towerTypes =
+    public TowerType[] towerSettings =
     {
-        new TowerType { name = "Cannon", height = 2.5f, fireCooldown = 1.0f, projectileSpeed = 16f, damage = 2, range = 14f, color = new Color(0.25f, 0.5f, 1f) },
-        new TowerType { name = "Rapid",  height = 1.5f, fireCooldown = 0.3f, projectileSpeed = 13f, damage = 1, range = 10f, color = new Color(1f, 0.8f, 0.2f) },
-        new TowerType { name = "Sniper", height = 6f,   fireCooldown = 2.2f, projectileSpeed = 30f, damage = 5, range = 24f, color = new Color(0.7f, 0.3f, 1f) },
+        new TowerType { name = "Cannon", info = "all-rounder",              cost = 50,  height = 2.5f, fireCooldown = 1.0f,  projectileSpeed = 16f, damage = 3, range = 13f, color = new Color(0.25f, 0.5f, 1f) },
+        new TowerType { name = "Rapid",  info = "fast, weak vs armor",      cost = 40,  height = 1.5f, fireCooldown = 0.25f, projectileSpeed = 13f, damage = 1, range = 9f,  color = new Color(1f, 0.8f, 0.2f) },
+        new TowerType { name = "Sniper", info = "huge range, beats armor",  cost = 90,  height = 6f,   fireCooldown = 2.2f,  projectileSpeed = 32f, damage = 8, range = 24f, color = new Color(0.7f, 0.3f, 1f) },
+        new TowerType { name = "Frost",  info = "slows enemies 50%",        cost = 60,  height = 2f,   fireCooldown = 0.8f,  projectileSpeed = 15f, damage = 1, range = 11f, slowAmount = 0.5f, slowTime = 2.5f, color = new Color(0.4f, 0.95f, 1f) },
+        new TowerType { name = "Mortar", info = "high lob, splash damage",  cost = 110, height = 3f,   fireCooldown = 3.0f,  projectileSpeed = 18f, damage = 5, range = 20f, highArc = true, splashRadius = 3.5f, color = new Color(1f, 0.45f, 0.2f) },
     };
-    public int startingTowers = 5;       // player can only build this many
-    public int bonusTowersPerWave = 1;   // small reward after each wave
+    public int startingGold = 150;
+    public int maxTowers = 10;            // the most towers you can have at once
 
     [Header("Enemies")]
-    public EnemyType[] enemyTypes =
+    public EnemyType[] enemySettings =
     {
-        new EnemyType { name = "Scout",   waveLetter = "S", speed = 5.5f, hp = 3,  size = 0.7f, color = new Color(1f, 0.9f, 0.1f) },
-        new EnemyType { name = "Soldier", waveLetter = "M", speed = 3.5f, hp = 6,  size = 1.0f, color = new Color(0.9f, 0.2f, 0.2f) },
-        new EnemyType { name = "Tank",    waveLetter = "T", speed = 2.0f, hp = 20, size = 1.6f, boxShape = true, color = new Color(0.3f, 0.3f, 0.3f) },
+        new EnemyType { name = "Scout",    waveLetter = "S", info = "fast",                       speed = 5f,   hp = 4,   reward = 4,  size = 0.7f, color = new Color(1f, 0.9f, 0.1f) },
+        new EnemyType { name = "Soldier",  waveLetter = "M", info = "normal",                     speed = 3.5f, hp = 8,   reward = 5,  size = 1.0f, color = new Color(0.9f, 0.2f, 0.2f) },
+        new EnemyType { name = "Runner",   waveLetter = "R", info = "VERY fast",                  speed = 8f,   hp = 3,   reward = 5,  size = 0.6f, color = new Color(1f, 0.5f, 0.1f) },
+        new EnemyType { name = "Tank",     waveLetter = "T", info = "slow, armor 2",              speed = 2.2f, hp = 24,  armor = 2f, reward = 12, size = 1.6f, boxShape = true, color = new Color(0.35f, 0.35f, 0.4f) },
+        new EnemyType { name = "Healer",   waveLetter = "H", info = "heals enemies near it",      speed = 3f,   hp = 12,  reward = 12, healPerSecond = 3f, healRadius = 4.5f, size = 1.0f, color = new Color(0.2f, 0.9f, 0.4f) },
+        new EnemyType { name = "Splitter", waveLetter = "X", info = "splits into 3 Scouts",       speed = 3f,   hp = 14,  reward = 8,  splitInto = "S", splitCount = 3, size = 1.3f, boxShape = true, color = new Color(0.85f, 0.3f, 0.9f) },
+        new EnemyType { name = "BOSS",     waveLetter = "B", info = "armor 3, resists Frost",     speed = 1.6f, hp = 160, armor = 3f, reward = 80, slowResist = 0.6f, size = 2.6f, boxShape = true, color = new Color(0.5f, 0.05f, 0.1f) },
     };
 
-    // Each string is one wave. Each letter is one enemy (S = Scout, M = Soldier, T = Tank).
-    public string[] waves = { "MMMMM", "SSMMSSMM", "MMTMMSSSM", "SSSSTTMMMM", "TSSTSSTMMMMT" };
-    public float secondsBetweenSpawns = 1f;
+    // Each string is one wave. Each letter is one enemy.
+    public string[] waveList =
+    {
+        "MMMMMM",
+        "SSMMSSMMSS",
+        "MMRRMMRRTM",
+        "TMMTMMHMM",
+        "XXMMXXMMB",
+        "RRRRRRSSSSTTH",
+        "XXXXHHTTMMMM",
+        "TTHTTHRRRRRRXX",
+        "RRSSRRSSXXXXHHTTTT",
+        "HTTXXRRRRBHXXTTB",
+    };
+    public string[] waveNames =
+    {
+        "Warm up", "Scouts", "Runners! They are VERY fast", "Armored Tanks and a Healer", "Splitters and the first BOSS",
+        "Speed rush", "Healers keep them alive", "Heavy armor", "Everything at once", "FINAL WAVE: two Bosses",
+    };
+    public float secondsBetweenSpawns = 0.9f;
+    public float hpGrowthPerWave = 0.1f;      // every wave, enemies get 10% more HP
+    public float secondsBetweenWaves = 12f;   // next wave starts by itself after this
+    public int earlyCallGoldPerSecond = 2;    // bonus gold for calling a wave early
 
     [Header("Map")]
     // Enemies walk from the first point to the last point. It zig-zags, so it's not a straight line.
@@ -81,21 +121,29 @@ public class GameManager : MonoBehaviour
     // ---------- game state ----------
     public bool IsGameOver { get; private set; }
     bool playerWon;
-    int towersLeft;
-    int nextWave;
+    int gold;
+    int nextWave;          // index of the next wave to send
+    int currentWave = -1;  // index of the wave that is running now
     bool waveRunning;
     bool spawning;
+    float countdown = -1f; // seconds until the next wave starts by itself (-1 = wait for SPACE)
     int kills;
-    int selectedTower;
+    int buildType;
+    Tower selectedTower;
+    Tower hoveredTower;
     string placeProblem;
+    string bannerText;
+    float bannerTimer;
+    float gameSpeed = 1f;
 
     Camera cam;
     GameObject ghost;
     Renderer[] ghostRenderers;
-    readonly List<GameObject> towers = new List<GameObject>();
+    LineRenderer selectionRing;
+    readonly List<Tower> towers = new List<Tower>();
+    readonly List<Rect> uiRects = new List<Rect>();
 
-    GUIStyle textStyle, bigStyle, hpStyle;
-    Rect helpPanelRect;
+    GUIStyle textStyle, bigStyle, smallStyle;
 
     void Awake()
     {
@@ -107,6 +155,10 @@ public class GameManager : MonoBehaviour
     {
         SetupCamera();
         BuildMap();
+
+        selectionRing = MakeRing(null, new Color(1f, 0.85f, 0.2f), 5f, 0.08f);
+        if (selectionRing != null) selectionRing.gameObject.SetActive(false);
+
         ResetGame();
     }
 
@@ -119,10 +171,16 @@ public class GameManager : MonoBehaviour
         {
             if (kb.rKey.wasPressedThisFrame) ResetGame();
             if (kb.pKey.wasPressedThisFrame) usePrediction = !usePrediction;
-            if (kb.spaceKey.wasPressedThisFrame) TryStartWave();
-            if (kb.digit1Key.wasPressedThisFrame) SelectTower(0);
-            if (kb.digit2Key.wasPressedThisFrame) SelectTower(1);
-            if (kb.digit3Key.wasPressedThisFrame) SelectTower(2);
+            if (kb.spaceKey.wasPressedThisFrame) CallNextWave();
+            if (kb.fKey.wasPressedThisFrame) ToggleSpeed();
+            if (kb.digit1Key.wasPressedThisFrame) SelectBuildType(0);
+            if (kb.digit2Key.wasPressedThisFrame) SelectBuildType(1);
+            if (kb.digit3Key.wasPressedThisFrame) SelectBuildType(2);
+            if (kb.digit4Key.wasPressedThisFrame) SelectBuildType(3);
+            if (kb.digit5Key.wasPressedThisFrame) SelectBuildType(4);
+            if (kb.uKey.wasPressedThisFrame) UpgradeSelected();
+            if (kb.xKey.wasPressedThisFrame) SellSelected();
+            if (kb.escapeKey.wasPressedThisFrame) SelectTower(null);
 
             // Q and E turn the camera around the map (like the prof's project)
             float turn = 0f;
@@ -131,22 +189,70 @@ public class GameManager : MonoBehaviour
             if (turn != 0f) cam.transform.RotateAround(Vector3.zero, Vector3.up, turn * 60f * Time.unscaledDeltaTime);
         }
 
+        if (bannerTimer > 0f) bannerTimer -= Time.unscaledDeltaTime;
+
+        UpdateWaveTimer();
         CheckIfWaveIsDone();
-        UpdatePlacement();
+        UpdateMouse();
+
+        // keep the yellow ring on the selected tower
+        if (selectionRing != null)
+        {
+            bool show = selectedTower != null && !IsGameOver;
+            selectionRing.gameObject.SetActive(show);
+            if (show)
+            {
+                selectionRing.transform.position = selectedTower.transform.position + Vector3.up * 0.08f;
+                SetRingRadius(selectionRing, selectedTower.Range);
+            }
+        }
     }
 
-    void SelectTower(int index)
+    void ToggleSpeed()
     {
-        if (index < 0 || index >= towerTypes.Length) return;
-        selectedTower = index;
+        gameSpeed = gameSpeed == 1f ? 2f : 1f;
+        if (!IsGameOver) Time.timeScale = gameSpeed;
+    }
+
+    void SelectBuildType(int index)
+    {
+        if (index < 0 || index >= towerSettings.Length) return;
+        buildType = index;
+        SelectTower(null);
         MakeGhost();
     }
 
-    // ================= TOWER PLACEMENT =================
+    void SelectTower(Tower t)
+    {
+        selectedTower = t;
+    }
 
-    void UpdatePlacement()
+    void UpgradeSelected()
+    {
+        if (selectedTower == null || IsGameOver) return;
+        if (selectedTower.Level >= Tower.MaxLevel) { ShowBanner("Already max level", 1.5f); return; }
+        int cost = selectedTower.UpgradeCost;
+        if (gold < cost) { ShowBanner("Not enough gold to upgrade", 1.5f); return; }
+        gold -= cost;
+        selectedTower.Upgrade();
+    }
+
+    void SellSelected()
+    {
+        if (selectedTower == null || IsGameOver) return;
+        gold += selectedTower.SellValue;
+        towers.Remove(selectedTower);
+        HitEffect.Spawn(selectedTower.transform.position + Vector3.up, Color.white, 2f);
+        Destroy(selectedTower.gameObject);
+        selectedTower = null;
+    }
+
+    // ================= MOUSE: PLACE OR SELECT TOWERS =================
+
+    void UpdateMouse()
     {
         placeProblem = null;
+        hoveredTower = null;
         Mouse mouse = Mouse.current;
         if (ghost == null) return;
         if (IsGameOver || mouse == null)
@@ -157,13 +263,16 @@ public class GameManager : MonoBehaviour
 
         Vector2 mousePos = mouse.position.ReadValue();
 
-        // don't build when the mouse is on top of the help box
+        // don't do anything when the mouse is on top of a text box
         float s = Screen.height / 900f;
         Vector2 guiPos = new Vector2(mousePos.x / s, (Screen.height - mousePos.y) / s);
-        if (helpPanelRect.Contains(guiPos))
+        foreach (Rect r in uiRects)
         {
-            ghost.SetActive(false);
-            return;
+            if (r.Contains(guiPos))
+            {
+                ghost.SetActive(false);
+                return;
+            }
         }
 
         // shoot a ray from the camera to the flat ground (y = 0)
@@ -174,9 +283,30 @@ public class GameManager : MonoBehaviour
             ghost.SetActive(false);
             return;
         }
-
         Vector3 spot = ray.GetPoint(dist);
         spot.y = 0f;
+        bool clicked = mouse.leftButton.wasPressedThisFrame;
+
+        if (mouse.rightButton.wasPressedThisFrame) SelectTower(null);
+
+        // is the mouse on top of a tower? then clicking selects it
+        hoveredTower = FindTowerNear(spot, 1.4f);
+        if (hoveredTower != null)
+        {
+            ghost.SetActive(false);
+            if (clicked) SelectTower(hoveredTower);
+            return;
+        }
+
+        // a tower is selected: clicking on empty grass just un-selects it
+        if (selectedTower != null)
+        {
+            ghost.SetActive(false);
+            if (clicked) SelectTower(null);
+            return;
+        }
+
+        // build mode
         placeProblem = CheckSpot(spot);
         bool ok = placeProblem == null;
 
@@ -185,25 +315,41 @@ public class GameManager : MonoBehaviour
         Color c = ok ? new Color(0.3f, 1f, 0.3f) : new Color(1f, 0.25f, 0.25f);
         foreach (Renderer r in ghostRenderers) r.material.color = c;
 
-        if (ok && mouse.leftButton.wasPressedThisFrame)
+        if (ok && clicked) PlaceTower(spot);
+    }
+
+    Tower FindTowerNear(Vector3 p, float maxDist)
+    {
+        Tower best = null;
+        float bestDist = maxDist;
+        foreach (Tower t in towers)
         {
-            PlaceTower(spot);
+            if (t == null) continue;
+            Vector3 d = t.transform.position - p;
+            d.y = 0f;
+            if (d.magnitude < bestDist)
+            {
+                best = t;
+                bestDist = d.magnitude;
+            }
         }
+        return best;
     }
 
     // returns null if the spot is OK, or a short reason if it's not
     string CheckSpot(Vector3 p)
     {
-        if (towersLeft <= 0) return "no towers left";
+        if (towers.Count >= maxTowers) return "tower limit reached (" + maxTowers + ")";
+        if (gold < towerSettings[buildType].cost) return "not enough gold";
         if (Mathf.Abs(p.x) > mapSize.x / 2f - 1f || Mathf.Abs(p.z) > mapSize.y / 2f - 1f) return "outside the map";
 
         for (int i = 0; i < pathPoints.Length - 1; i++)
         {
             if (DistanceToSegmentXZ(p, pathPoints[i], pathPoints[i + 1]) < minDistanceFromPath)
-                return "too close to the path";
+                return "too close to the road";
         }
 
-        foreach (GameObject t in towers)
+        foreach (Tower t in towers)
         {
             Vector3 d = t.transform.position - p;
             d.y = 0f;
@@ -214,7 +360,7 @@ public class GameManager : MonoBehaviour
 
     void PlaceTower(Vector3 spot)
     {
-        TowerType type = towerTypes[selectedTower];
+        TowerType type = towerSettings[buildType];
         GameObject go = BuildTowerVisual(type, out Transform head);
         go.name = type.name + " Tower";
         go.transform.position = spot;
@@ -222,12 +368,13 @@ public class GameManager : MonoBehaviour
         Tower tower = go.AddComponent<Tower>();
         tower.Setup(type, head);
 
-        towers.Add(go);
-        towersLeft--;
+        towers.Add(tower);
+        gold -= type.cost;
+        HitEffect.Spawn(spot + Vector3.up * 0.5f, type.color, 2f);
     }
 
     // Makes the tower body + the turning head on top.
-    // Used for the real tower AND the see-through "ghost" preview.
+    // Used for the real tower AND the "ghost" preview.
     GameObject BuildTowerVisual(TowerType t, out Transform head)
     {
         GameObject root = new GameObject(t.name);
@@ -245,13 +392,18 @@ public class GameManager : MonoBehaviour
             GameObject body = MakeShape(PrimitiveType.Cylinder, root.transform, t.color);
             body.transform.localScale = new Vector3(1.4f, t.height / 2f, 1.4f);
             body.transform.localPosition = new Vector3(0f, t.height / 2f, 0f);
+
+            // a wider base so towers look more solid
+            GameObject foot = MakeShape(PrimitiveType.Cylinder, root.transform, Darker(t.color));
+            foot.transform.localScale = new Vector3(2f, 0.15f, 2f);
+            foot.transform.localPosition = new Vector3(0f, 0.15f, 0f);
         }
 
         // the head is the part that turns to aim
-        GameObject h = MakeShape(PrimitiveType.Cube, root.transform, Darker(t.color));
+        GameObject h = MakeShape(t.splashRadius > 0f ? PrimitiveType.Sphere : PrimitiveType.Cube, root.transform, Darker(t.color));
         h.name = "Head";
         h.transform.localPosition = new Vector3(0f, t.height + 0.4f, 0f);
-        h.transform.localScale = new Vector3(0.6f, 0.6f, 1.4f);
+        h.transform.localScale = t.splashRadius > 0f ? new Vector3(1.1f, 1.1f, 1.1f) : new Vector3(0.6f, 0.6f, 1.4f);
         head = h.transform;
 
         return root;
@@ -260,19 +412,46 @@ public class GameManager : MonoBehaviour
     void MakeGhost()
     {
         if (ghost != null) Destroy(ghost);
-        ghost = BuildTowerVisual(towerTypes[selectedTower], out _);
+        TowerType t = towerSettings[buildType];
+        ghost = BuildTowerVisual(t, out _);
         ghost.name = "Ghost (preview)";
+        MakeRing(ghost.transform, Color.white, t.range, 0.08f); // shows how far it can shoot
         ghostRenderers = ghost.GetComponentsInChildren<Renderer>();
     }
 
     // ================= WAVES + ENEMIES =================
 
-    void TryStartWave()
+    void UpdateWaveTimer()
     {
-        if (IsGameOver || waveRunning || nextWave >= waves.Length) return;
-        StartCoroutine(SpawnWave(waves[nextWave]));
+        if (IsGameOver || waveRunning || countdown < 0f) return;
+        countdown -= Time.deltaTime;
+        if (countdown <= 0f) StartNextWave();
+    }
+
+    // SPACE: send the next wave now. If the timer is running, you get bonus gold for being brave.
+    void CallNextWave()
+    {
+        if (IsGameOver || waveRunning || nextWave >= waveList.Length) return;
+        if (countdown > 0f)
+        {
+            int bonus = Mathf.CeilToInt(countdown) * earlyCallGoldPerSecond;
+            gold += bonus;
+            ShowBanner("Called early: +" + bonus + " gold", 1.5f);
+        }
+        StartNextWave();
+    }
+
+    void StartNextWave()
+    {
+        if (nextWave >= waveList.Length) return;
+        currentWave = nextWave;
         nextWave++;
+        countdown = -1f;
         waveRunning = true;
+
+        string title = currentWave < waveNames.Length ? waveNames[currentWave] : "";
+        ShowBanner("WAVE " + (currentWave + 1) + ": " + title, 3f);
+        StartCoroutine(SpawnWave(waveList[currentWave]));
     }
 
     IEnumerator SpawnWave(string wave)
@@ -281,7 +460,11 @@ public class GameManager : MonoBehaviour
         foreach (char letter in wave)
         {
             EnemyType type = FindEnemyType(letter);
-            if (type != null) SpawnEnemy(type);
+            if (type != null)
+            {
+                SpawnEnemy(type, pathPoints[0], 1, 0f);
+                if (type.boxShape && type.size >= 2.5f) ShowBanner("BOSS INCOMING!", 2f);
+            }
             yield return new WaitForSeconds(secondsBetweenSpawns);
         }
         spawning = false;
@@ -289,20 +472,26 @@ public class GameManager : MonoBehaviour
 
     EnemyType FindEnemyType(char letter)
     {
-        foreach (EnemyType t in enemyTypes)
+        foreach (EnemyType t in enemySettings)
         {
             if (!string.IsNullOrEmpty(t.waveLetter) && char.ToUpper(t.waveLetter[0]) == char.ToUpper(letter)) return t;
         }
         return null;
     }
 
-    void SpawnEnemy(EnemyType t)
+    float CurrentHpScale()
+    {
+        return 1f + hpGrowthPerWave * Mathf.Max(0, currentWave);
+    }
+
+    // groundPoint = where on the road it starts, startPoint = which corner it walks to first
+    void SpawnEnemy(EnemyType t, Vector3 groundPoint, int startPoint, float traveled)
     {
         // capsule is 2 units tall, cube is 1 unit tall, so the center height is different
         float halfHeight = t.boxShape ? t.size / 2f : t.size;
 
         GameObject go = new GameObject(t.name);
-        go.transform.position = pathPoints[0] + Vector3.up * halfHeight;
+        go.transform.position = new Vector3(groundPoint.x, halfHeight, groundPoint.z);
 
         if (t.model != null)
         {
@@ -315,7 +504,18 @@ public class GameManager : MonoBehaviour
         {
             GameObject shape = MakeShape(t.boxShape ? PrimitiveType.Cube : PrimitiveType.Capsule, go.transform, t.color);
             shape.transform.localScale = Vector3.one * t.size;
+
+            // armored enemies get a gray "helmet" plate on top
+            if (t.armor > 0f)
+            {
+                GameObject plate = MakeShape(PrimitiveType.Cube, go.transform, new Color(0.75f, 0.75f, 0.8f));
+                plate.transform.localScale = new Vector3(t.size * 1.05f, t.size * 0.15f, t.size * 1.05f);
+                plate.transform.localPosition = new Vector3(0f, halfHeight, 0f);
+            }
         }
+
+        // healers show a green circle: everything inside gets healed
+        if (t.healPerSecond > 0f) MakeRing(go.transform, new Color(0.2f, 1f, 0.4f), t.healRadius, -halfHeight + 0.08f);
 
         // physics parts: a trigger collider so the projectiles can hit it,
         // and a kinematic rigidbody so we can move it along the path
@@ -328,7 +528,7 @@ public class GameManager : MonoBehaviour
         rb.interpolation = RigidbodyInterpolation.Interpolate;
 
         Enemy e = go.AddComponent<Enemy>();
-        e.Setup(t, pathPoints, halfHeight);
+        e.Setup(t, pathPoints, halfHeight, CurrentHpScale(), startPoint, traveled);
     }
 
     void CheckIfWaveIsDone()
@@ -336,19 +536,37 @@ public class GameManager : MonoBehaviour
         if (IsGameOver || !waveRunning || spawning || Enemy.All.Count > 0) return;
 
         waveRunning = false;
-        if (nextWave >= waves.Length)
+        if (nextWave >= waveList.Length)
         {
             EndGame(true);
+            return;
         }
-        else
-        {
-            towersLeft += bonusTowersPerWave;
-        }
+
+        int bonus = 20 + 5 * (currentWave + 1);
+        gold += bonus;
+        countdown = secondsBetweenWaves;
+        ShowBanner("Wave " + (currentWave + 1) + " cleared! +" + bonus + " gold", 2.5f);
     }
 
-    public void OnEnemyKilled()
+    public void OnEnemyKilled(Enemy e)
     {
         kills++;
+        gold += e.Type.reward;
+
+        // splitters break into smaller enemies right where they died
+        if (e.Type.splitCount > 0 && !string.IsNullOrEmpty(e.Type.splitInto))
+        {
+            EnemyType child = FindEnemyType(e.Type.splitInto[0]);
+            if (child != null)
+            {
+                Vector3 back = e.Velocity.sqrMagnitude > 0.01f ? -e.Velocity.normalized : Vector3.zero;
+                for (int i = 0; i < e.Type.splitCount; i++)
+                {
+                    Vector3 p = e.Position + back * (i * 0.8f);
+                    SpawnEnemy(child, p, e.NextPoint, e.DistanceTraveled - i * 0.8f);
+                }
+            }
+        }
     }
 
     // called by an enemy when it gets to the end of the path
@@ -375,18 +593,30 @@ public class GameManager : MonoBehaviour
         Enemy.All.Clear();
         foreach (Projectile p in new List<Projectile>(Projectile.All)) if (p != null) Destroy(p.gameObject);
         Projectile.All.Clear();
-        foreach (GameObject t in towers) if (t != null) Destroy(t);
+        foreach (Tower t in towers) if (t != null) Destroy(t.gameObject);
         towers.Clear();
 
+        gameSpeed = 1f;
         Time.timeScale = 1f;
         IsGameOver = false;
         playerWon = false;
-        towersLeft = startingTowers;
+        gold = startingGold;
         nextWave = 0;
+        currentWave = -1;
         waveRunning = false;
         spawning = false;
+        countdown = -1f;
         kills = 0;
+        buildType = 0;
+        selectedTower = null;
+        bannerTimer = 0f;
         MakeGhost();
+    }
+
+    void ShowBanner(string text, float seconds)
+    {
+        bannerText = text;
+        bannerTimer = seconds;
     }
 
     // ================= MAP + CAMERA =================
@@ -437,6 +667,39 @@ public class GameManager : MonoBehaviour
         GameObject end = MakeShape(PrimitiveType.Cylinder, map.transform, Color.red);
         end.transform.position = pathPoints[pathPoints.Length - 1] + Vector3.up * 0.05f;
         end.transform.localScale = new Vector3(3f, 0.05f, 3f);
+
+        // some random rocks and trees so the map isn't empty (they stay away from the road)
+        Random.State oldState = Random.state;
+        Random.InitState(42); // same "random" map every time
+        for (int i = 0; i < 40; i++)
+        {
+            Vector3 p = new Vector3(Random.Range(-mapSize.x / 2f + 1f, mapSize.x / 2f - 1f), 0f,
+                                    Random.Range(-mapSize.y / 2f + 1f, mapSize.y / 2f - 1f));
+            bool nearRoad = false;
+            for (int k = 0; k < pathPoints.Length - 1; k++)
+                if (DistanceToSegmentXZ(p, pathPoints[k], pathPoints[k + 1]) < 3.5f) nearRoad = true;
+            if (nearRoad) continue;
+
+            if (Random.value < 0.5f)
+            {
+                // tree: brown stick + green ball
+                GameObject trunk = MakeShape(PrimitiveType.Cylinder, map.transform, new Color(0.4f, 0.25f, 0.1f));
+                trunk.transform.position = p + Vector3.up * 0.6f;
+                trunk.transform.localScale = new Vector3(0.3f, 0.6f, 0.3f);
+                GameObject leaves = MakeShape(PrimitiveType.Sphere, map.transform, new Color(0.15f, 0.45f, 0.15f));
+                leaves.transform.position = p + Vector3.up * 1.6f;
+                leaves.transform.localScale = Vector3.one * Random.Range(1.2f, 1.8f);
+            }
+            else
+            {
+                // rock: flat gray cube turned a little
+                GameObject rock = MakeShape(PrimitiveType.Cube, map.transform, new Color(0.5f, 0.5f, 0.5f));
+                rock.transform.position = p + Vector3.up * 0.2f;
+                rock.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 90f), 0f);
+                rock.transform.localScale = new Vector3(Random.Range(0.5f, 1f), 0.4f, Random.Range(0.5f, 1f));
+            }
+        }
+        Random.state = oldState;
     }
 
     // ================= ON SCREEN TEXT =================
@@ -445,10 +708,10 @@ public class GameManager : MonoBehaviour
     {
         if (textStyle == null)
         {
-            textStyle = new GUIStyle(GUI.skin.label) { fontSize = 17, richText = true, wordWrap = true };
+            textStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, richText = true, wordWrap = true };
             textStyle.normal.textColor = Color.white;
             bigStyle = new GUIStyle(textStyle) { fontSize = 44, alignment = TextAnchor.MiddleCenter };
-            hpStyle = new GUIStyle(textStyle) { fontSize = 14, alignment = TextAnchor.MiddleCenter, wordWrap = false };
+            smallStyle = new GUIStyle(textStyle) { fontSize = 12, alignment = TextAnchor.MiddleCenter, wordWrap = false };
         }
 
         // scale the UI so it looks the same on any screen size
@@ -456,73 +719,151 @@ public class GameManager : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
         float screenW = Screen.width / s;
         float screenH = 900f;
+        uiRects.Clear();
 
-        // HP numbers over each enemy
-        if (cam != null)
+        DrawHealthBars(s);
+
+        // ---- left box: how to play ----
+        DrawPanel(new Rect(10f, 10f, 430f, 0f), BuildHelpText());
+
+        // ---- right box: gold, wave, timer ----
+        DrawPanel(new Rect(screenW - 330f, 10f, 320f, 0f), BuildStatusText());
+
+        // ---- bottom left: the tower you clicked on ----
+        if (selectedTower != null && !IsGameOver)
         {
-            foreach (Enemy e in Enemy.All)
-            {
-                if (e == null) continue;
-                Vector3 sp = cam.WorldToScreenPoint(e.transform.position + Vector3.up * (e.HalfHeight + 0.8f));
-                if (sp.z < 0f) continue;
-                GUI.Label(new Rect(sp.x / s - 40f, (Screen.height - sp.y) / s - 10f, 80f, 20f), e.Hp + " / " + e.MaxHp, hpStyle);
-            }
+            string info = BuildSelectedText();
+            float h = textStyle.CalcHeight(new GUIContent(info), 400f) + 24f;
+            DrawPanel(new Rect(10f, screenH - h - 10f, 424f, 0f), info);
         }
 
-        // help box in the top-left corner
-        string help = BuildHelpText();
-        float panelW = 480f;
-        float textH = textStyle.CalcHeight(new GUIContent(help), panelW - 24f);
-        helpPanelRect = new Rect(10f, 10f, panelW, textH + 24f);
-        GUI.Box(helpPanelRect, GUIContent.none);
-        GUI.Box(helpPanelRect, GUIContent.none); // drawn twice so it's darker and easier to read
-        GUI.Label(new Rect(22f, 22f, panelW - 24f, textH), help, textStyle);
+        // ---- banner in the top middle ----
+        if (bannerTimer > 0f && !IsGameOver && !string.IsNullOrEmpty(bannerText))
+        {
+            Rect r = new Rect(screenW / 2f - 300f, 20f, 600f, 60f);
+            GUI.Box(r, GUIContent.none);
+            GUI.Box(r, GUIContent.none);
+            GUI.Label(r, "<size=26><b>" + bannerText + "</b></size>", bigStyle);
+        }
 
-        // big message in the middle when the game ends
+        // ---- big message in the middle when the game ends ----
         if (IsGameOver)
         {
             string msg = playerWon
-                ? "<color=#7CFC00>YOU WIN!</color>\n<size=24>All waves cleared. Press R to play again.</size>"
-                : "<color=#FF5050>GAME OVER</color>\n<size=24>An enemy made it to the end. Press R to try again.</size>";
-            Rect r = new Rect(screenW / 2f - 330f, screenH / 2f - 90f, 660f, 180f);
+                ? "<color=#7CFC00>YOU WIN!</color>\n<size=24>All " + waveList.Length + " waves cleared. Kills: " + kills + ". Press R to play again.</size>"
+                : "<color=#FF5050>GAME OVER</color>\n<size=24>An enemy made it to the end on wave " + (currentWave + 1) + ". Press R to try again.</size>";
+            Rect r = new Rect(screenW / 2f - 360f, screenH / 2f - 90f, 720f, 180f);
             GUI.Box(r, GUIContent.none);
             GUI.Box(r, GUIContent.none);
             GUI.Label(r, msg, bigStyle);
         }
-        else if (!waveRunning && nextWave < waves.Length)
+        else if (!waveRunning && nextWave < waveList.Length)
         {
-            Rect r = new Rect(screenW / 2f - 330f, screenH - 80f, 660f, 60f);
+            string msg = countdown > 0f
+                ? "Next wave in <b>" + Mathf.CeilToInt(countdown) + "</b>s. Press <b>SPACE</b> to call it now for +" + Mathf.CeilToInt(countdown) * earlyCallGoldPerSecond + " gold"
+                : "Build your towers, then press <b>SPACE</b> to send wave 1";
+            Rect r = new Rect(screenW / 2f - 380f, screenH - 70f, 760f, 54f);
             GUI.Box(r, GUIContent.none);
-            GUI.Label(r, "<size=24>Build your towers, then press <b>SPACE</b> to send wave " + (nextWave + 1) + "</size>", bigStyle);
+            GUI.Label(r, "<size=22>" + msg + "</size>", bigStyle);
+            uiRects.Add(r);
+        }
+    }
+
+    // draws a dark box that grows to fit the text, and remembers it so clicks don't go through
+    void DrawPanel(Rect r, string text)
+    {
+        float textH = textStyle.CalcHeight(new GUIContent(text), r.width - 24f);
+        r.height = textH + 24f;
+        GUI.Box(r, GUIContent.none);
+        GUI.Box(r, GUIContent.none); // drawn twice so it's darker and easier to read
+        GUI.Label(new Rect(r.x + 12f, r.y + 12f, r.width - 24f, textH), text, textStyle);
+        uiRects.Add(r);
+    }
+
+    void DrawHealthBars(float s)
+    {
+        if (cam == null) return;
+        foreach (Enemy e in Enemy.All)
+        {
+            if (e == null || e.IsDead) continue;
+            Vector3 sp = cam.WorldToScreenPoint(e.transform.position + Vector3.up * (e.HalfHeight + 0.7f));
+            if (sp.z < 0f) continue;
+
+            float w = 30f + e.Type.size * 18f; // bigger enemies get bigger bars
+            float x = sp.x / s - w / 2f;
+            float y = (Screen.height - sp.y) / s;
+            float pct = Mathf.Clamp01(e.Hp / e.MaxHp);
+
+            GUI.color = Color.black;
+            GUI.DrawTexture(new Rect(x - 1f, y - 1f, w + 2f, 7f), Texture2D.whiteTexture);
+            // green -> yellow -> red as HP goes down. Light blue = slowed by Frost
+            GUI.color = e.IsSlowed ? new Color(0.4f, 0.9f, 1f) : Color.Lerp(Color.red, Color.green, pct);
+            GUI.DrawTexture(new Rect(x, y, w * pct, 5f), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            if (e.Type.armor > 0f || e.Type.size >= 2.5f)
+                GUI.Label(new Rect(x - 20f, y - 16f, w + 40f, 14f), e.Type.name + (e.Type.armor > 0f ? "  [armor " + e.Type.armor + "]" : ""), smallStyle);
         }
     }
 
     string BuildHelpText()
     {
         StringBuilder sb = new StringBuilder();
-        sb.AppendLine("<b><size=22>TOWER DEFENSE</size></b>");
+        sb.AppendLine("<b><size=20>TOWER DEFENSE</size></b>");
         sb.AppendLine("<b>HOW TO PLACE A TOWER</b>");
-        sb.AppendLine("1. Press <b>1</b>, <b>2</b> or <b>3</b> to pick a tower type");
-        sb.AppendLine("2. Move the mouse over the grass: <color=#7CFC00>green</color> preview = OK, <color=#FF5050>red</color> = can't build there");
-        sb.AppendLine("3. <b>Left-click</b> to build it (not on the road)");
+        sb.AppendLine("1. Press <b>1</b> to <b>" + towerSettings.Length + "</b> to pick a tower");
+        sb.AppendLine("2. Move the mouse onto the grass: <color=#7CFC00>green</color> = OK, <color=#FF5050>red</color> = can't build. The circle shows its range");
+        sb.AppendLine("3. <b>Left-click</b> to build (costs gold)");
+        sb.AppendLine("<b>Click a tower</b> you built: <b>U</b> = upgrade, <b>X</b> = sell");
         sb.AppendLine();
 
-        for (int i = 0; i < towerTypes.Length; i++)
+        for (int i = 0; i < towerSettings.Length; i++)
         {
-            TowerType t = towerTypes[i];
-            string line = "[" + (i + 1) + "] " + t.name + ": shoots every " + t.fireCooldown.ToString("0.0") +
-                          "s, ball speed " + t.projectileSpeed + ", height " + t.height + ", damage " + t.damage;
-            if (i == selectedTower) sb.AppendLine("<color=#FFD700><b>> " + line + "</b></color>");
-            else sb.AppendLine("   " + line);
+            TowerType t = towerSettings[i];
+            string line = "[" + (i + 1) + "] <b>" + t.name + "</b> $" + t.cost + ": " + t.info +
+                          "\n      every " + t.fireCooldown.ToString("0.0#") + "s, speed " + t.projectileSpeed + ", height " + t.height + ", dmg " + t.damage;
+            if (i == buildType && selectedTower == null) sb.AppendLine("<color=#FFD700>> " + line + "</color>");
+            else sb.AppendLine("  " + line);
+        }
+
+        if (placeProblem != null && !IsGameOver && hoveredTower == null && selectedTower == null)
+            sb.Append("\n<color=#FF5050>Can't build here: " + placeProblem + "</color>");
+        return sb.ToString().TrimEnd();
+    }
+
+    string BuildStatusText()
+    {
+        StringBuilder sb = new StringBuilder();
+        sb.AppendLine("<size=22><color=#FFD700><b>Gold: " + gold + "</b></color></size>");
+        sb.AppendLine("Towers: <b>" + towers.Count + " / " + maxTowers + "</b>");
+        sb.AppendLine("Wave: <b>" + Mathf.Max(0, currentWave + 1) + " / " + waveList.Length + "</b>    Kills: <b>" + kills + "</b>");
+        sb.AppendLine("<color=#FF8080>If ONE enemy gets through, you lose!</color>");
+        sb.AppendLine();
+        sb.AppendLine("<b>ENEMIES</b>");
+        foreach (EnemyType t in enemySettings)
+        {
+            string hex = ColorUtility.ToHtmlStringRGB(t.color);
+            sb.AppendLine("<color=#" + hex + ">■</color> " + t.name + ": " + t.info);
         }
         sb.AppendLine();
+        sb.AppendLine("Aim: <b>" + (usePrediction ? "PREDICTIVE" : "DIRECT") + "</b> (P)   Speed: <b>" + gameSpeed + "x</b> (F)");
+        sb.Append("SPACE = next wave   Q/E = camera   R = restart");
+        return sb.ToString();
+    }
 
-        sb.AppendLine("Towers left: <b>" + towersLeft + "</b>   (+" + bonusTowersPerWave + " for each wave you clear)");
-        if (placeProblem != null && !IsGameOver)
-            sb.AppendLine("<color=#FF5050>Can't build here: " + placeProblem + "</color>");
-        sb.AppendLine("Wave: <b>" + nextWave + " / " + waves.Length + "</b>     Kills: <b>" + kills + "</b>");
-        sb.AppendLine("Aim mode: <b>" + (usePrediction ? "PREDICTIVE" : "DIRECT") + "</b>  (press P to switch)");
-        sb.Append("SPACE = next wave    Q / E = turn camera    R = restart");
+    string BuildSelectedText()
+    {
+        Tower t = selectedTower;
+        StringBuilder sb = new StringBuilder();
+        sb.AppendLine("<b><size=18>" + t.Type.name + "  (level " + t.Level + " / " + Tower.MaxLevel + ")</size></b>");
+        sb.AppendLine("Damage " + t.Damage.ToString("0.#") + "   Every " + t.Cooldown.ToString("0.00") + "s   Range " + t.Range.ToString("0.#"));
+        if (t.Level < Tower.MaxLevel)
+        {
+            string col = gold >= t.UpgradeCost ? "#7CFC00" : "#FF5050";
+            sb.AppendLine("<b>U</b> = upgrade for <color=" + col + ">$" + t.UpgradeCost + "</color> (+50% damage, faster, more range)");
+        }
+        else sb.AppendLine("<color=#FFD700>MAX LEVEL</color>");
+        sb.Append("<b>X</b> = sell for $" + t.SellValue + "     <b>Esc</b> / right-click = close");
         return sb.ToString();
     }
 
@@ -537,6 +878,52 @@ public class GameManager : MonoBehaviour
         if (parent != null) go.transform.SetParent(parent, false);
         go.GetComponent<Renderer>().material.color = color;
         return go;
+    }
+
+    // simple see-through material for lines and trails (built into Unity)
+    static Material lineMat;
+    public static Material LineMaterial
+    {
+        get
+        {
+            if (lineMat == null)
+            {
+                Shader sh = Shader.Find("Sprites/Default");
+                if (sh != null) lineMat = new Material(sh);
+            }
+            return lineMat;
+        }
+    }
+
+    // draws a circle on the ground (used for range and the healer's area)
+    public static LineRenderer MakeRing(Transform parent, Color color, float radius, float height)
+    {
+        if (LineMaterial == null) return null;
+        GameObject go = new GameObject("Ring");
+        if (parent != null) go.transform.SetParent(parent, false);
+        go.transform.localPosition = new Vector3(0f, height, 0f);
+
+        LineRenderer lr = go.AddComponent<LineRenderer>();
+        lr.useWorldSpace = false;
+        lr.loop = true;
+        lr.material = LineMaterial;
+        lr.widthMultiplier = 0.12f;
+        lr.startColor = color;
+        lr.endColor = color;
+        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        SetRingRadius(lr, radius);
+        return lr;
+    }
+
+    public static void SetRingRadius(LineRenderer lr, float radius)
+    {
+        const int points = 64;
+        lr.positionCount = points;
+        for (int i = 0; i < points; i++)
+        {
+            float a = i * Mathf.PI * 2f / points;
+            lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+        }
     }
 
     static void RemoveColliders(GameObject go)
